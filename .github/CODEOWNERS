@@ -1,0 +1,4 @@
+# Pipeline and deployment manifests should be reviewed by the DevOps/platform team.
+/.github/workflows/ @TT-AsapTech/devops
+/charts/ @TT-AsapTech/devops
+

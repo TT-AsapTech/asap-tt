@@ -195,6 +195,14 @@ O pipeline faz o mesmo deploy manual, mas injeta a mensagem com o commit:
 Hello World da ASAP - Deploy realizado via CI/CD (Commit: <sha>)
 ```
 
+Depois do rollout, o workflow tambem faz um `curl` via port-forward dentro da EC2 para deixar o HTML retornado pelo Nginx registrado no log da execucao.
+
+Quando executado manualmente por `workflow_dispatch`, o workflow tambem aceita o input `app-message`. Se ele for preenchido, essa mensagem substitui o prefixo padrao:
+
+```text
+<app-message> - Deploy realizado via CI/CD (Commit: <sha>)
+```
+
 ## Nota sobre reutilizacao de pipelines
 
 Mantive o workflow completo em `.github/workflows/deploy.yml` porque o enunciado pede que a automacao de deploy esteja dentro da pasta `.github/workflows` deste repositorio.
@@ -216,6 +224,17 @@ jobs:
 ```
 
 Para esta entrega, preferi deixar tudo autocontido para facilitar a avaliacao e reproducao do teste.
+
+## Controle de mudancas sensiveis
+
+Adicionei `.github/CODEOWNERS` para indicar que alteracoes em `.github/workflows/` e `charts/` devem ser revisadas pelo time de DevOps/plataforma:
+
+```text
+/.github/workflows/ @TT-AsapTech/devops
+/charts/ @TT-AsapTech/devops
+```
+
+Neste repositorio ele fica como exemplo de governanca. Em um ambiente real, isso seria combinado com branch protection ou rulesets exigindo review de code owners. Para a avaliacao do teste, o enforcement pode ficar desabilitado para nao bloquear ajustes ou testes feitos por quem for revisar a entrega.
 
 ## Limpeza
 

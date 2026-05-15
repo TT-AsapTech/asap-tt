@@ -6,6 +6,11 @@ on:
       - main
       - master
   workflow_dispatch:
+    inputs:
+      app-message:
+        description: Message shown in the Nginx index page
+        required: false
+        default: Hello World da ASAP
 
 permissions:
   contents: read
@@ -71,7 +76,13 @@ jobs:
       - name: Deploy with Helm
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
-          MESSAGE="Hello World da ASAP - Deploy realizado via CI/CD (Commit: ${SHORT_SHA})"
+          CUSTOM_MESSAGE="${{ github.event.inputs.app-message }}"
+
+          if [ -n "$CUSTOM_MESSAGE" ]; then
+            MESSAGE="${CUSTOM_MESSAGE} - Deploy realizado via CI/CD (Commit: ${SHORT_SHA})"
+          else
+            MESSAGE="Hello World da ASAP - Deploy realizado via CI/CD (Commit: ${SHORT_SHA})"
+          fi
 
           ssh -i ~/.ssh/ec2_key -o IdentitiesOnly=yes ubuntu@"${{ secrets.EC2_HOST }}" \
             "helm upgrade --install $RELEASE_NAME /tmp/nginx-app \
@@ -83,6 +94,16 @@ jobs:
         run: |
           ssh -i ~/.ssh/ec2_key -o IdentitiesOnly=yes ubuntu@"${{ secrets.EC2_HOST }}" \
             "kubectl get pods,svc -n $K8S_NAMESPACE && kubectl rollout status deployment/${RELEASE_NAME}-nginx-app -n $K8S_NAMESPACE --timeout=120s"
+
+      - name: Show deployed page
+        run: |
+          ssh -i ~/.ssh/ec2_key -o IdentitiesOnly=yes ubuntu@"${{ secrets.EC2_HOST }}" \
+            "set -e
+             kubectl port-forward svc/${RELEASE_NAME}-nginx-app 18080:80 -n $K8S_NAMESPACE >/tmp/${RELEASE_NAME}-port-forward.log 2>&1 &
+             PF_PID=\$!
+             trap 'kill \$PF_PID >/dev/null 2>&1 || true' EXIT
+             sleep 3
+             curl -fsS http://127.0.0.1:18080"
 
       - name: Revoke temporary SSH
         if: always()
