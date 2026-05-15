@@ -1,0 +1,12 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+terraform/backend.hcl
+terraform/terraform.tfvars
+*.pem
+*.key
+*.swp
+*.swo
+.DS_Store

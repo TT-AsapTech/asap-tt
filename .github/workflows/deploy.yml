@@ -1,0 +1,96 @@
+name: Deploy Nginx
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  CHART_PATH: charts/nginx-app
+  RELEASE_NAME: nginx-app
+  K8S_NAMESPACE: asap-tt
+
+jobs:
+  deploy:
+    name: Lint and deploy Helm chart
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+
+      - name: Validate Helm chart
+        run: |
+          helm lint "$CHART_PATH"
+          helm template "$RELEASE_NAME" "$CHART_PATH" \
+            --namespace "$K8S_NAMESPACE" \
+            --set-string app.message="Hello World validation"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Allow temporary SSH from runner
+        id: runner_ip
+        run: |
+          RUNNER_IP="$(curl -fsSL https://checkip.amazonaws.com | tr -d '\n')"
+          echo "runner_ip=$RUNNER_IP" >> "$GITHUB_OUTPUT"
+
+          aws ec2 authorize-security-group-ingress \
+            --group-id "${{ secrets.EC2_SECURITY_GROUP_ID }}" \
+            --protocol tcp \
+            --port 22 \
+            --cidr "$RUNNER_IP/32" || true
+
+      - name: Configure SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.EC2_SSH_PRIVATE_KEY }}" > ~/.ssh/ec2_key
+          chmod 600 ~/.ssh/ec2_key
+          ssh-keyscan -H "${{ secrets.EC2_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Copy chart to EC2
+        run: |
+          tar -czf nginx-app.tgz -C charts nginx-app
+          scp -i ~/.ssh/ec2_key -o IdentitiesOnly=yes nginx-app.tgz ubuntu@"${{ secrets.EC2_HOST }}":/tmp/nginx-app.tgz
+          ssh -i ~/.ssh/ec2_key -o IdentitiesOnly=yes ubuntu@"${{ secrets.EC2_HOST }}" \
+            "rm -rf /tmp/nginx-app && tar -xzf /tmp/nginx-app.tgz -C /tmp"
+
+      - name: Deploy with Helm
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          MESSAGE="Hello World da ASAP - Deploy realizado via CI/CD (Commit: ${SHORT_SHA})"
+
+          ssh -i ~/.ssh/ec2_key -o IdentitiesOnly=yes ubuntu@"${{ secrets.EC2_HOST }}" \
+            "helm upgrade --install $RELEASE_NAME /tmp/nginx-app \
+              --namespace $K8S_NAMESPACE \
+              --create-namespace \
+              --set-string app.message=\"$MESSAGE\""
+
+      - name: Validate deploy
+        run: |
+          ssh -i ~/.ssh/ec2_key -o IdentitiesOnly=yes ubuntu@"${{ secrets.EC2_HOST }}" \
+            "kubectl get pods,svc -n $K8S_NAMESPACE && kubectl rollout status deployment/${RELEASE_NAME}-nginx-app -n $K8S_NAMESPACE --timeout=120s"
+
+      - name: Revoke temporary SSH
+        if: always()
+        run: |
+          if [ -n "${{ steps.runner_ip.outputs.runner_ip }}" ]; then
+            aws ec2 revoke-security-group-ingress \
+              --group-id "${{ secrets.EC2_SECURITY_GROUP_ID }}" \
+              --protocol tcp \
+              --port 22 \
+              --cidr "${{ steps.runner_ip.outputs.runner_ip }}/32" || true
+          fi
