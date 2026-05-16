@@ -32,12 +32,23 @@ Depois o GitHub Actions assume uma role na AWS via OIDC, valida o chart, libera 
 
 O chart fica em `charts/nginx-app`.
 
+O chart inicial tinha problemas de indentacao no `Deployment` e nao trazia todos os recursos necessarios para atender ao enunciado. A correcao feita aqui separa os recursos em templates proprios e deixa os pontos configuraveis no `values.yaml`.
+
 Ele cria:
 
 - `Deployment` do Nginx.
 - `Service` do tipo `ClusterIP`.
 - `ConfigMap` com o `index.html`.
 - `resources` de CPU/memoria para o Pod.
+
+Principais ajustes:
+
+- Corrigida a estrutura YAML do `Deployment`.
+- Adicionado `Service` `ClusterIP` para expor o Nginx dentro do cluster.
+- Adicionado `ConfigMap` para renderizar o `index.html` com mensagem parametrizada.
+- Adicionado `_helpers.tpl` para padronizar nomes e labels usados pelos templates.
+- Parametrizada a imagem do container em `values.yaml`.
+- Configurados `requests` e `limits` de CPU/memoria.
 
 A mensagem da pagina fica em `values.yaml`:
 
@@ -191,8 +202,6 @@ Secrets necessarios:
 
 O workflow usa OIDC para autenticar na AWS sem salvar `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY` no GitHub. A role criada pelo Terraform aceita tokens apenas deste repositorio e das branches configuradas em `github_oidc_branches`.
 
-Antes de fazer push de uma alteracao no workflow usando OIDC, rode o `terraform apply` e cadastre o output `github_actions_role_arn` no secret `AWS_ROLE_ARN`. Sem esse secret, o deploy automatico nao consegue assumir a role.
-
 O pipeline faz o mesmo deploy manual, mas injeta a mensagem com o commit:
 
 ```text
@@ -239,6 +248,20 @@ Adicionei `.github/CODEOWNERS` para indicar que alteracoes em `.github/workflows
 ```
 
 Neste repositorio ele fica como exemplo de governanca. Em um ambiente real, isso seria combinado com branch protection ou rulesets exigindo review de code owners. Para a avaliacao do teste, o enforcement pode ficar desabilitado para nao bloquear ajustes ou testes feitos por quem for revisar a entrega.
+
+## Evidencias de validacao
+
+A principal evidencia da execucao esta na aba **Actions** do repositorio, onde o workflow mostra a autenticacao via OIDC, o deploy com Helm, a validacao do rollout e o `curl` retornando o HTML servido pelo Nginx.
+
+A solucao foi validada com:
+
+- `terraform apply` em `terraform/bootstrap`, criando o bucket S3 versionado e a tabela DynamoDB para lock.
+- `terraform apply` em `terraform/`, criando a EC2, Security Group, Key Pair e os recursos IAM/OIDC.
+- `terraform state list` em `terraform/`, confirmando os recursos principais da infraestrutura.
+- `terraform state list` em `terraform/bootstrap`, confirmando os recursos do backend remoto.
+- `kubectl get pods -n asap-tt` e `kubectl rollout status`, confirmando o Pod em execucao e o rollout do Deployment.
+- GitHub Actions executado com sucesso usando OIDC.
+- `curl` no workflow retornando o HTML servido pelo Nginx apos o deploy.
 
 ## Limpeza
 
