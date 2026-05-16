@@ -17,3 +17,8 @@ output "ssh_user" {
   description = "Usuario padrao da AMI Ubuntu."
   value       = "ubuntu"
 }
+
+output "github_actions_role_arn" {
+  description = "Role assumida pelo GitHub Actions via OIDC."
+  value       = aws_iam_role.github_actions.arn
+}

@@ -32,3 +32,21 @@ variable "root_volume_size" {
   type        = number
   default     = 30
 }
+
+variable "github_org" {
+  description = "Organizacao do GitHub autorizada a assumir a role via OIDC."
+  type        = string
+  default     = "TT-AsapTech"
+}
+
+variable "github_repository" {
+  description = "Repositorio autorizado a assumir a role via OIDC."
+  type        = string
+  default     = "asap-tt"
+}
+
+variable "github_oidc_branches" {
+  description = "Branches autorizadas a usar OIDC no deploy."
+  type        = list(string)
+  default     = ["master", "main"]
+}

@@ -24,6 +24,8 @@ data "aws_ami" "ubuntu" {
   }
 }
 
+data "aws_caller_identity" "current" {}
+
 locals {
   common_tags = {
     Project   = var.project_name
@@ -82,4 +84,83 @@ resource "aws_instance" "kubernetes" {
   tags = merge(local.common_tags, {
     Name = "${var.project_name}-kind-host"
   })
+}
+
+resource "aws_iam_openid_connect_provider" "github_actions" {
+  url             = "https://token.actions.githubusercontent.com"
+  client_id_list  = ["sts.amazonaws.com"]
+  thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
+
+  tags = local.common_tags
+}
+
+data "aws_iam_policy_document" "github_actions_assume_role" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+    effect  = "Allow"
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github_actions.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringLike"
+      variable = "token.actions.githubusercontent.com:sub"
+      values = [
+        for branch in var.github_oidc_branches :
+        "repo:${var.github_org}/${var.github_repository}:ref:refs/heads/${branch}"
+      ]
+    }
+  }
+}
+
+resource "aws_iam_role" "github_actions" {
+  name               = "${var.project_name}-github-actions"
+  assume_role_policy = data.aws_iam_policy_document.github_actions_assume_role.json
+
+  tags = local.common_tags
+}
+
+data "aws_iam_policy_document" "github_actions_deploy" {
+  statement {
+    sid = "ReadSecurityGroups"
+
+    actions = [
+      "ec2:DescribeSecurityGroups"
+    ]
+
+    resources = ["*"]
+  }
+
+  statement {
+    sid = "ManageTemporarySshIngress"
+
+    actions = [
+      "ec2:AuthorizeSecurityGroupIngress",
+      "ec2:RevokeSecurityGroupIngress"
+    ]
+
+    resources = [
+      "arn:aws:ec2:${var.aws_region}:${data.aws_caller_identity.current.account_id}:security-group/${aws_security_group.ec2.id}"
+    ]
+  }
+}
+
+resource "aws_iam_policy" "github_actions_deploy" {
+  name   = "${var.project_name}-github-actions-deploy"
+  policy = data.aws_iam_policy_document.github_actions_deploy.json
+
+  tags = local.common_tags
+}
+
+resource "aws_iam_role_policy_attachment" "github_actions_deploy" {
+  role       = aws_iam_role.github_actions.name
+  policy_arn = aws_iam_policy.github_actions_deploy.arn
 }

@@ -26,7 +26,7 @@ O fluxo foi dividido em duas partes.
 
 Primeiro o Terraform cria a infraestrutura: bucket S3 para o state, tabela DynamoDB para lock, Security Group, chave SSH na AWS e a EC2. O `user_data.sh` roda na primeira inicializacao da instancia e instala Docker, kubectl, Helm e Kind.
 
-Depois o GitHub Actions valida o chart, libera temporariamente o IP do runner no Security Group, copia o chart para a EC2 e executa o `helm upgrade --install`.
+Depois o GitHub Actions assume uma role na AWS via OIDC, valida o chart, libera temporariamente o IP do runner no Security Group, copia o chart para a EC2 e executa o `helm upgrade --install`.
 
 ## Helm chart
 
@@ -128,6 +128,7 @@ ec2_public_ip
 ec2_public_dns
 security_group_id
 ssh_user
+github_actions_role_arn
 ```
 
 ## Validacao manual
@@ -183,11 +184,14 @@ Secrets necessarios:
 
 | Secret                  | Valor                                         |
 | ----------------------- | --------------------------------------------- |
-| `AWS_ACCESS_KEY_ID`     | Access key da AWS                             |
-| `AWS_SECRET_ACCESS_KEY` | Secret key da AWS                             |
+| `AWS_ROLE_ARN`          | Output `github_actions_role_arn`              |
 | `EC2_SECURITY_GROUP_ID` | Output `security_group_id`                    |
 | `EC2_HOST`              | Output `ec2_public_ip` ou `ec2_public_dns`    |
 | `EC2_SSH_PRIVATE_KEY`   | Conteudo da chave privada `~/.ssh/id_ed25519` |
+
+O workflow usa OIDC para autenticar na AWS sem salvar `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY` no GitHub. A role criada pelo Terraform aceita tokens apenas deste repositorio e das branches configuradas em `github_oidc_branches`.
+
+Antes de fazer push de uma alteracao no workflow usando OIDC, rode o `terraform apply` e cadastre o output `github_actions_role_arn` no secret `AWS_ROLE_ARN`. Sem esse secret, o deploy automatico nao consegue assumir a role.
 
 O pipeline faz o mesmo deploy manual, mas injeta a mensagem com o commit:
 

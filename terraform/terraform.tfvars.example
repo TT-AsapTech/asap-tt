@@ -1,3 +1,5 @@
-admin_ssh_cidr  = "ip_publico_daEC2/32"
-public_key_path = "~/.ssh/id_rsa.pub"
-instance_type   = "t3.micro"
+admin_ssh_cidr    = "seu_ip_publico/32"
+public_key_path   = "~/.ssh/id_rsa.pub"
+instance_type     = "t3.micro"
+github_org        = "TT-AsapTech"
+github_repository = "asap-tt"
