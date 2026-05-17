@@ -202,6 +202,15 @@ Secrets necessarios:
 
 O workflow usa OIDC para autenticar na AWS sem salvar `AWS_ACCESS_KEY_ID` e `AWS_SECRET_ACCESS_KEY` no GitHub. A role criada pelo Terraform aceita tokens apenas deste repositorio e das branches configuradas em `github_oidc_branches`.
 
+Fluxo de acesso do runner:
+
+1. O workflow autentica na AWS via OIDC.
+2. Descobre o IP publico atual do runner.
+3. Libera temporariamente esse IP no Security Group da EC2 na porta `22`.
+4. Configura a chave SSH a partir do secret `EC2_SSH_PRIVATE_KEY`.
+5. Copia o chart para a EC2 e executa o deploy via SSH.
+6. Remove a regra temporaria do Security Group ao final, mesmo em caso de falha.
+
 O pipeline faz o mesmo deploy manual, mas injeta a mensagem com o commit:
 
 ```text
