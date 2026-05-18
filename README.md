@@ -258,6 +258,12 @@ Adicionei `.github/CODEOWNERS` para indicar que alteracoes em `.github/workflows
 
 Neste repositorio ele fica como exemplo de governanca. Em um ambiente real, isso seria combinado com branch protection ou rulesets exigindo review de code owners. Para a avaliacao do teste, o enforcement pode ficar desabilitado para nao bloquear ajustes ou testes feitos por quem for revisar a entrega.
 
+## Melhorias futuras
+
+- Substituir o SSH temporario por AWS Systems Manager Session Manager. Para isso, a EC2 precisaria de uma IAM Instance Profile com `AmazonSSMManagedInstanceCore`, SSM Agent ativo e conectividade com os endpoints do SSM.
+
+Essa mudanca reduziria a superficie de ataque porque a porta `22` nao precisaria ser liberada para o runner, removeria a necessidade de manter uma chave privada SSH no GitHub Secrets e permitiria auditar sessoes/comandos pelo proprio ecossistema da AWS, como CloudTrail, CloudWatch Logs ou S3.
+
 ## Evidencias de validacao
 
 A principal evidencia da execucao esta na aba **Actions** do repositorio, onde o workflow mostra a autenticacao via OIDC, o deploy com Helm, a validacao do rollout e o `curl` retornando o HTML servido pelo Nginx.
